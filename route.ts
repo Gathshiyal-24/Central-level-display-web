@@ -445,6 +445,121 @@ export async function getGseData(req: NextRequest) {
     }
 }
 
+export async function getContractHierarchy(req: NextRequest) {
+    try {
+        const { searchParams } = new URL(req.url);
+        const orgid = searchParams.get("orgid") || 'OM0000000001';
+        const peid = searchParams.get("peid") || '';
+
+        // Equivalent of req.session parsing securely
+        const session = await auth.api.getSession({
+            headers: req.headers,
+        });
+
+        if (!session) {
+            return res.sendWarning("Unauthorized access!", "Unauthorized", 401);
+        }
+
+        let QUERY = `WITH MyParameterTable AS (
+                    SELECT
+                          '${orgid}' AS OrgID,
+                          '${peid}' AS MyPEID
+                ),
+                all_PE AS (
+                    SELECT DISTINCT
+                        pe.planningelementid AS pe_planningelementid,
+                        pe.planningelementname AS pe_planningelementname,
+                        pe.subplanningelementid AS subplanningelementid_PEITEM
+                    FROM active_pe pe
+                    JOIN MyParameterTable mpt ON pe.organizationid = mpt.OrgID
+                    WHERE pe.transactiontype = 'PlanningElement' 
+                      AND (NULLIF(mpt.MyPEID, '') IS NULL OR pe.planningelementid = mpt.MyPEID)
+                ),
+                all_POItems AS (
+                    SELECT DISTINCT
+                        bi.documentnumber AS po_number,
+                        bh.documentdate AS po_date,
+                        bi.linkref1 AS linkref1_POITEM
+                    FROM active_bt3i bi
+                    JOIN MyParameterTable mpt ON bi.orgid = mpt.OrgID
+                    JOIN active_bt3h bh ON bi.documentnumber = bh.documentnumber
+                    WHERE bi.documenttype = 'PurchaseOrder'    
+                ),
+                all_GSE AS (
+                    SELECT DISTINCT
+                        bh.documentnumber AS number,     
+                        bh.documentrefdate AS date,       
+                        bh.linkref AS linkref_GSEITEM
+                    FROM active_bt3h bh
+                    JOIN MyParameterTable mpt ON bh.orgid = mpt.OrgID
+                    WHERE bh.documenttype = 'GoodsReceipt'     
+                )
+                SELECT DISTINCT
+                    pe.pe_planningelementid,
+                    pe.pe_planningelementname,
+                    pi.po_number,
+                    pi.po_date,
+                    gse.number AS gse_number,
+                    gse.date AS gse_date
+                FROM all_PE pe
+                LEFT JOIN all_POItems pi ON pe.subplanningelementid_PEITEM = pi.linkref1_POITEM
+                LEFT JOIN all_GSE gse ON pi.po_number = gse.linkref_GSEITEM
+                ORDER BY pe.pe_planningelementid, pi.po_number, gse.number;`;
+
+        let result = await pgConfig.query(QUERY);
+        
+        const contractsMap = new Map();
+
+        result.rows.forEach(row => {
+            if (!row.pe_planningelementid) return;
+
+            if (!contractsMap.has(row.pe_planningelementid)) {
+                contractsMap.set(row.pe_planningelementid, {
+                    planningelementid: row.pe_planningelementid,
+                    planningelementname: row.pe_planningelementname,
+                    pos: new Map()
+                });
+            }
+
+            const contract = contractsMap.get(row.pe_planningelementid);
+
+            if (row.po_number && row.po_number.trim() !== '') {
+                if (!contract.pos.has(row.po_number)) {
+                    contract.pos.set(row.po_number, {
+                        number: row.po_number,
+                        date: row.po_date,
+                        gses: new Map()
+                    });
+                }
+
+                const po = contract.pos.get(row.po_number);
+
+                if (row.gse_number && row.gse_number.trim() !== '') {
+                    if (!po.gses.has(row.gse_number)) {
+                        po.gses.set(row.gse_number, {
+                            number: row.gse_number,
+                            date: row.gse_date
+                        });
+                    }
+                }
+            }
+        });
+
+        const hierarchicalData = Array.from(contractsMap.values()).map((contract: any) => ({
+            ...contract,
+            pos: Array.from(contract.pos.values()).map((po: any) => ({
+                ...po,
+                gses: Array.from(po.gses.values())
+            }))
+        }));
+
+        return res.sendSuccess(hierarchicalData);
+    } catch (error: any) {
+        console.error("Error in getContractHierarchy:", error);
+        return res.sendError(error.message || "Internal Server Error");
+    }
+}
+
 export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const action = searchParams.get("action");
@@ -455,6 +570,10 @@ export async function GET(req: NextRequest) {
 
     if (action === "getGseData") {
         return getGseData(req);
+    }
+
+    if (action === "getContractHierarchy") {
+        return getContractHierarchy(req);
     }
 
     return res.sendError("Invalid action", [], 400);
