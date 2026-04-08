@@ -19,9 +19,9 @@ export default function ContractLevelDisplay() {
   const [apiData, setApiData] = useState<any>(null);
 
   useEffect(() => {
-    const fetchBudgetVsActuals = async () => {
+    const fetchContractsData = async () => {
       try {
-        const response = await fetch('/api/vendor_portal?action=getBudgetVsActuals');
+        const response = await fetch('/api/vendor_portal?action=getContractHierarchy');
         const json = await response.json();
         if (json.status === "success" && json.data) {
           const payload = typeof json.data === "string" ? JSON.parse(json.data) : json.data;
@@ -31,7 +31,7 @@ export default function ContractLevelDisplay() {
         console.error("Error fetching data:", error);
       }
     };
-    fetchBudgetVsActuals();
+    fetchContractsData();
   }, []);
 
   return (
@@ -101,77 +101,48 @@ export default function ContractLevelDisplay() {
 
               {/* Child Nodes Section */}
               <div className="ml-16 space-y-6">
-                {/* Node: PO-01 */}
-                <div className="relative flex items-center gap-4 group">
-                  {/* Horizontal Elbow Connector */}
-                  <div className="absolute -left-10 top-1/2 w-10 h-[2px] bg-border"></div>
+                {item.pos && item.pos.length > 0 ? (
+                  item.pos.map((po: any, poIndex: number) => (
+                    <div key={poIndex} className="relative flex items-center gap-4 group">
+                      {/* Horizontal Elbow Connector */}
+                      <div className="absolute -left-10 top-1/2 w-10 h-[2px] bg-border"></div>
 
-                  {/* Expand Icon */}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="relative z-10 flex-none w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary transition-colors bg-background border-2"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
+                      {/* Expand Icon */}
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="relative z-10 flex-none w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary transition-colors bg-background border-2"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
 
-                  {/* Node Details */}
-                  <Card className="flex-grow p-4 hover:bg-accent transition-colors duration-200 cursor-pointer flex items-center justify-between border shadow-sm">
-                    <div>
-                      <div className="flex items-center gap-3 mb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-secondary-foreground">
-                          PO
-                        </span>
-                        <span className="text-[10px] font-medium text-muted-foreground">
-                          01-Mar-2026
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <div className="text-sm font-semibold text-foreground">
-                          PO-01
+                      {/* Node Details */}
+                      <Card className="flex-grow p-4 hover:bg-accent transition-colors duration-200 cursor-pointer flex items-center justify-between border shadow-sm">
+                        <div>
+                          <div className="flex items-center gap-3 mb-1">
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-secondary-foreground">
+                              PO
+                            </span>
+                            <span className="text-[10px] font-medium text-muted-foreground">
+                              {po.date ? new Date(po.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-') : 'N/A'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <div className="text-sm font-semibold text-foreground">
+                              {po.number || `PO-${poIndex + 1}`}
+                            </div>
+                            <Paperclip className="h-3 w-3 text-muted-foreground" />
+                          </div>
                         </div>
-                        <Paperclip className="h-3 w-3 text-muted-foreground" />
-                      </div>
+                        <ChevronDown className="h-4 w-4 text-muted-foreground/50" />
+                      </Card>
                     </div>
-                    <ChevronDown className="h-4 w-4 text-muted-foreground/50" />
-                  </Card>
-                </div>
-
-                {/* Node: PO-02 */}
-                <div className="relative flex items-center gap-4 group">
-                  {/* Horizontal Elbow Connector */}
-                  <div className="absolute -left-10 top-1/2 w-10 h-[2px] bg-border"></div>
-
-                  {/* Expand Icon */}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="relative z-10 flex-none w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary transition-colors bg-background border-2"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
-
-                  {/* Node Details */}
-                  <Card className="flex-grow p-4 hover:bg-accent transition-colors duration-200 cursor-pointer flex items-center justify-between border shadow-sm">
-                    <div>
-                      <div className="flex items-center gap-3 mb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-secondary-foreground">
-                          PO
-                        </span>
-                        <span className="text-[10px] font-medium text-muted-foreground">
-                          01-Mar-2026
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <div className="text-sm font-semibold text-foreground">
-                          PO-02
-                        </div>
-                        <Paperclip className="h-3 w-3 text-muted-foreground" />
-                      </div>
-                    </div>
-                    <ChevronDown className="h-4 w-4 text-muted-foreground/50" />
-                  </Card>
-                </div>
+                  ))
+                ) : (
+                  <div className="text-sm text-muted-foreground italic pl-4 border-l-2 border-border/50">
+                    No Purchase Orders found.
+                  </div>
+                )}
               </div>
             </div>
           )) : (
